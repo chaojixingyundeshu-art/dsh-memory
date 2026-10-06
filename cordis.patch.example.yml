@@ -1,0 +1,8 @@
+# 把这段追加进 ~/profiles/<profile>/cordis.patch.yml（不是 cordis.yml）
+#
+# 语义：{ insert: [...] } 且不带 id → 追加到配置树顶层。
+# name 是相对 profile 目录的路径；插件目录（本文件夹）就放在 profile 目录下。
+# 写错了不会崩：匹配不到的条目只会 warn + skip，所以改完重启引擎，看一眼日志即可。
+- insert:
+    - id: dsh-memory
+      name: './dsh-memory/index.js'
