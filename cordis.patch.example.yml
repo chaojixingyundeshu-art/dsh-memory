@@ -1,7 +1,13 @@
-# 把这段追加进 ~/profiles/<profile>/cordis.patch.yml（不是 cordis.yml）
+# 只给「把本文件夹拷进 profile 目录」这条旧装法用。
+# 追加到 ~/profiles/<profile>/cordis.patch.yml（不是 cordis.yml）。
+# 常见 profile 目录是 ~/.dsh/profiles/<profile>/。
+#
+# 用 `dsh plugin add github:chaojixingyundeshu-art/dsh-memory` 安装时不要追加本文件。
+# 那种装法走包里的 cordis.patch.yml，name 是包名 dsh-memory，由 DSH 自动挂上。
+# 两种装法不要一起用，否则同一个插件会挂两次。
 #
 # 语义：{ insert: [...] } 且不带 id → 追加到配置树顶层。
-# name 是相对 profile 目录的路径；插件目录（本文件夹）就放在 profile 目录下。
+# 下面的 name 是相对 profile 目录的路径；插件目录就放在 profile 目录下。
 # 写错了不会崩：匹配不到的条目只会 warn + skip，所以改完重启引擎，看一眼日志即可。
 - insert:
     - id: dsh-memory

@@ -1,0 +1,11 @@
+{
+  "_comment": "复制为 $HOME/memory/dsh-memory.config.json 后只保留要改的字段。_comment 会被忽略。不写 dbPath 时，库文件是 $HOME/memory/<agentId>.db。改完重启引擎。",
+  "agentId": "my-agent",
+  "agentName": "我",
+  "autoSurface": true,
+  "surfaceLimit": 3,
+  "recallLimitDefault": 5,
+  "recallLimitMax": 10,
+  "halfLifeDays": 30,
+  "activityBoost": 0.15
+}
