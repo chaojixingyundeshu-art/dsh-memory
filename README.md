@@ -72,7 +72,7 @@ dsh web
 
 `package.json` 声明了 `dsh.bundle`，这条命令会把插件登记进 profile，并自动挂上包里的 `cordis.patch.yml`。不用把文件夹拷进 profile，也不用再手改 profile 的 `cordis.patch.yml`。
 
-pnpm 可能会提示缺少 peer `@deepseek-ai/dsh-tools`。这是预期情况：这个包由正在运行的 DSH 提供，启动时会解析到宿主那一份。不要再往 profile 里单独装一份。
+pnpm 可能会提示缺少 peer `@deepseek-ai/dsh-tools`。这是预期情况：这个包由正在运行的 DSH 提供，启动时会解析到宿主那一份。不要再往 profile 里单独装一份。`peerDependenciesMeta.optional` 设成 true，是为了避免普通 `npm install` 去拉 npm 上 `latest` 标签的 `@deepseek-ai/dsh-tools@0.0.1-rc.1`（比现在的 DSH 旧，装进 profile 后会盖住宿主那一份）。
 
 本仓库是现成的 JavaScript，没有构建步骤，一般不会碰到 pnpm 拦截 `prepare` 的 `allowBuilds`。
 

@@ -47,6 +47,11 @@
   "peerDependencies": {
     "@deepseek-ai/dsh-tools": "*"
   },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-tools": {
+      "optional": true
+    }
+  },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
