@@ -1,12 +1,44 @@
 {
   "name": "dsh-memory",
   "version": "1.0.0",
-  "description": "给 AI 自己的长期记忆：SQLite 记忆 + 轨迹 + 自动浮现，DSH 插件",
+  "description": "给 AI 自己的长期记忆：SQLite 记忆 + 轨迹 + 自动浮现。DeepSeek Harness (DSH / cordis) 插件",
   "type": "module",
   "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "config.mjs",
+    "init.mjs",
+    "cordis.patch.yml",
+    "cordis.patch.example.yml",
+    "dsh-memory.config.example.json",
+    "KNOWN_ISSUES.md",
+    "PRIVACY.md"
+  ],
   "license": "MIT",
-  "keywords": ["dsh", "cordis", "memory", "agent", "sqlite"],
-  "engines": { "node": ">=22" },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "cordis",
+    "memory",
+    "agent",
+    "sqlite"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/chaojixingyundeshu-art/dsh-memory.git"
+  },
+  "bugs": {
+    "url": "https://github.com/chaojixingyundeshu-art/dsh-memory/issues"
+  },
+  "homepage": "https://github.com/chaojixingyundeshu-art/dsh-memory#readme",
   "scripts": {
     "init": "node init.mjs",
     "init:demo": "node init.mjs --demo",
@@ -14,5 +46,10 @@
   },
   "peerDependencies": {
     "@deepseek-ai/dsh-tools": "*"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
   }
 }

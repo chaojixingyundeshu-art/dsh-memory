@@ -56,30 +56,105 @@
 
 **3. 按身份分组。** 普通记忆读写使用配置的 `agentId`，手动工具会校验对应 `state.identity`。但缺身份行时会自动认领，自动事件钩子没有同样的校验，轨迹统计也未完整按身份限定。这不是认证或完整安全隔离；建议一个实例使用一个新库。
 
-## 三、快速开始（3 步）
+## 三、安装
 
-前提：使用支持内置 `node:sqlite` 的 Node 版本，跑在 DSH / cordis 环境里。`package.json` 声明 Node ≥ 22，但仍应确认具体版本支持该内置模块。手动工具依赖宿主提供的 `@deepseek-ai/dsh-tools`；自动注入另需宿主中的 `@deepseek-ai/dsh-llm.createUserMessage` 及兼容事件接口。
+宿主是 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH，插件内核是 cordis）。先装好 DSH，再从 GitHub 一条命令装进 profile，不用自己克隆仓库：
 
 ```bash
-# 1. 把本文件夹放进你的 profile 目录
-cp -r dsh-memory ~/profiles/<profile>/dsh-memory
-
-# 2. 改 config.mjs —— 只改文件顶部那几个常量就够，见下一节
-#    然后在一个全新的测试库里建库（index.js 第一次加载也会建表/升级）
-cd ~/profiles/<profile>/dsh-memory
-node init.mjs --demo     # 会写入身份和 3 条示例；不要对重要旧库运行
-
-# 3. 把 cordis.patch.example.yml 里的那 3 行追加到 ~/profiles/<profile>/cordis.patch.yml
-#    然后重启引擎
+dsh plugin --profile web add github:chaojixingyundeshu-art/dsh-memory
 ```
 
-全新测试库经 `init.mjs --demo` 初始化后，预期有 4 条记忆。重载后调用 `memory_status` 核对工具可用性，再用包含示例关键词的用户消息验证自动浮现。`$HOME/memory/plugin-loaded.log` 每次 `apply()` 会追加一行，但只表示加载入口被调用，不证明其后各项功能成功。
+`web` 是网页界面用的 profile。无头或别的 profile，把 `web` 换成那个名字。装完重启：
 
-> 在宿主已提供上述依赖的情况下，不需要单独安装依赖。若消息工厂不可用，自动注入会静默退化。公开包没有绑定已验收的宿主版本；需要在自己的测试环境中确认兼容性。`npm run status` 实际只是导入模块，不是只读数据库状态审计，也不验证自动召回。
+```bash
+dsh web
+```
+
+`package.json` 声明了 `dsh.bundle`，这条命令会把插件登记进 profile，并自动挂上包里的 `cordis.patch.yml`。不用把文件夹拷进 profile，也不用再手改 profile 的 `cordis.patch.yml`。
+
+pnpm 可能会提示缺少 peer `@deepseek-ai/dsh-tools`。这是预期情况：这个包由正在运行的 DSH 提供，启动时会解析到宿主那一份。不要再往 profile 里单独装一份。
+
+本仓库是现成的 JavaScript，没有构建步骤，一般不会碰到 pnpm 拦截 `prepare` 的 `allowBuilds`。
+
+确认已经挂上（输出里应有一层 `dsh-memory`）：
+
+```bash
+dsh --profile web --dump-config
+```
+
+前提：
+
+- 本机已有 `dsh` 命令。还没有的话，先按官方说明安装 DeepSeek Harness，例如 `npm install -g @deepseek-ai/dsh`（具体版本以官方为准）。
+- Node.js ≥ 22，并且这个版本带内置 `node:sqlite`。你安装的 DSH 自己可能要求更高的 Node（当前 npm 上的 `@deepseek-ai/dsh` 有的版本要求 Node ≥ 24），以那份说明为准。
+- 手动工具依赖宿主里的 `@deepseek-ai/dsh-tools`（`peerDependencies`，不要在本包里再装一份）。自动注入另外需要宿主里的 `@deepseek-ai/dsh-llm` 的 `createUserMessage`。拿不到消息工厂时，自动浮现会静默退化，插件本身仍应能加载。
+
+**不要**运行不带 `github:` 的 `dsh plugin add dsh-memory`。npm 上这个名字已经被别人占用，那是另一个 DSH 记忆插件。
+
+### 配置
+
+`dsh plugin add` 会把文件放进 profile 的依赖目录。不要改那份 `node_modules` 里的 `config.mjs`，下次更新会被盖掉。要改的字段写到：
+
+`$HOME/memory/dsh-memory.config.json`
+
+模板是 [dsh-memory.config.example.json](dsh-memory.config.example.json)。只保留要覆盖的字段。改了 `agentId` 又没写 `dbPath` 时，库文件会变成 `$HOME/memory/<agentId>.db`。
+
+也可以用环境变量，优先级高于 JSON：
+
+| 变量 | 作用 |
+| --- | --- |
+| `DSH_MEMORY_CONFIG` | 另一份 JSON 配置的路径 |
+| `DSH_MEMORY_AGENT_ID` | 身份 id |
+| `DSH_MEMORY_AGENT_NAME` | 显示名 |
+| `DSH_MEMORY_DB_PATH` | 库文件路径。绝对路径、`~/`、`$HOME/` 或相对主目录的路径都可以 |
+| `DSH_MEMORY_SOURCE` | 写入 `memories.source` 的值 |
+| `DSH_MEMORY_AUTO_SURFACE` | `1` / `0`、`true` / `false`、`on` / `off` |
+
+没写这份 JSON、也没设这些变量时，默认和以前一样：`agentId` 是 `my-agent`，库在 `$HOME/memory/my-agent.db`。改完要重启引擎。字段说明见下一节。
+
+### 建库（可选）
+
+第一次加载就会建表、升级旧列，并在缺身份行时自动认领。想先灌一个全新测试库：
+
+```bash
+cd ~/.dsh/profiles/web
+node node_modules/dsh-memory/init.mjs --demo
+```
+
+预期 4 条记忆（身份 1 条 + 示例 3 条）。不要对重要旧库运行。pnpm 若没有把包平铺到 `node_modules/dsh-memory`，改用该 profile 里实际的包路径。
+
+### 用法
+
+重启后在对话里让模型调用工具，例如：
+
+- 「用 memory_store 记住：用户偏好把长内容写进文件而不是聊天窗口。分类 preference。」
+- 「用 memory_recall 查一下文件和 token。」
+- 「用 memory_status 看记忆库概况。」
+
+`autoSurface` 开着时，不需要模型主动调用：每一步之前会按最近一句用户消息召回，并插入一条带来源标记的记忆。用包含示例关键词的用户消息验证自动浮现。`$HOME/memory/plugin-loaded.log` 每次 `apply()` 追加一行，只说明加载入口被调用，不证明建库、工具或自动注入成功。
+
+> 宿主已经提供上述依赖时，不需要为本插件单独 `npm install`。公开包没有绑定已验收的宿主版本，请在自己的测试环境里确认兼容性。`npm run status` 只是导入模块，不是只读数据库审计，也不验证自动召回。
+
+### 卸载
+
+```bash
+dsh plugin --profile web remove dsh-memory
+```
+
+这会去掉 profile 里的依赖和 bundle 层。库文件 `$HOME/memory/<agentId>.db`、同目录的 `plugin-loaded.log` 和 `AGENT_ID` 不会自动删除。确认不再需要后再自己删。
+
+### 方式二：把文件夹拷进 profile
+
+不走 `dsh plugin` 时，仍可以把本目录拷进去：
+
+```bash
+cp -r dsh-memory ~/.dsh/profiles/<profile>/dsh-memory
+```
+
+然后改**那份副本**里的 `config.mjs`（见下一节），把 [cordis.patch.example.yml](cordis.patch.example.yml) 里的插入行追加到 profile 的 `cordis.patch.yml`（不是 `cordis.yml`），再重启引擎。这种装法用相对路径 `./dsh-memory/index.js`。不要和上面的 `dsh plugin add` 一起用，否则同一个插件会挂两次。
 
 ## 四、要改哪些变量
 
-全都在 `config.mjs`，一个文件：
+默认值都在 `config.mjs`。拷贝安装时改 profile 里那份副本；`dsh plugin add` 安装时用上一节的 JSON 或环境变量，不要改依赖目录里的源码。优先级：环境变量 > JSON > `config.mjs` 默认值。
 
 | 变量 | 默认 | 说明 |
 | --- | --- | --- |
@@ -96,7 +171,7 @@ node init.mjs --demo     # 会写入身份和 3 条示例；不要对重要旧�
 | `writePolicy` | 已给一句 | 会拼进工具描述，提示模型「写什么、不写什么」；不属于程序强制执行的校验或权限控制 |
 | `extraStopwords` | `[]` | 追加停用词。2/3-gram 切分时含这些字的组合会被丢掉 |
 
-改完 `config.mjs` 要**重启引擎**才生效（模块在加载时读配置）。
+改完要**重启引擎**才生效（模块在加载时读配置）。
 
 ## 五、数据长什么样
 
@@ -156,7 +231,43 @@ score = Σ_kw ( IDF(kw) + 1 )  ×  exp( -天数 / 时间常数 )  ×  ( 1 + 活�
 
 检索在本地进行，但召回结果和自动注入内容会交给宿主，可能随宿主请求发送给远端模型。自动浮现事件还把查询前 80 个字符及命中 ID 保存在轨迹中。SQLite 没有应用级加密；详细数据流、关闭自动浮现的方法和保留边界见 [PRIVACY.md](PRIVACY.md)。
 
-## 十、License
+## 十、Install (English)
+
+dsh-memory is a [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH / cordis) plugin: a local SQLite memory, an append-only trail, and optional auto-recall injected before each agent step.
+
+```bash
+dsh plugin --profile web add github:chaojixingyundeshu-art/dsh-memory
+dsh web
+```
+
+Do not run `dsh plugin add dsh-memory` without the `github:` prefix. That npm name is a different memory plugin by another author.
+
+Override settings in `$HOME/memory/dsh-memory.config.json` (see `dsh-memory.config.example.json`) or with `DSH_MEMORY_*` environment variables. With neither, the defaults stay `agentId=my-agent` and `$HOME/memory/my-agent.db`. Restart the engine after changes.
+
+Uninstall (the database file is left in place):
+
+```bash
+dsh plugin --profile web remove dsh-memory
+```
+
+Copying the folder into a profile and appending `cordis.patch.example.yml` still works. Do not combine that with `dsh plugin add`.
+
+## 十一、给维护者：以后发到 npm
+
+这次没有发布到 npm，也没有打 tag 或 release。
+
+npm 上的包名 `dsh-memory` 已被其他作者占用（另一个 DSH 记忆插件，维护者不是本仓库）。不要把本包发成这个名字。用户安装命令继续用带 `github:` 的那条，直到换了包名并完成发布。
+
+以后若要发布：
+
+1. 把 `package.json` 的 `name` 改成还没有人用的名字，例如 `@你的npm用户名/dsh-memory`。
+2. 把 `cordis.patch.yml` 里的 `name:` 改成同一个字符串。两处不一致时，DSH 会装得上但加载失败。
+3. `npm login` 之后执行 `npm publish --access public`。scoped 包默认私有，需要 `--access public`。
+4. 用户然后就可以：`dsh plugin --profile web add @你的npm用户名/dsh-memory`。
+
+本包没有构建步骤。`@deepseek-ai/dsh-tools` 保持为 `peerDependencies`，让宿主和插件共用同一份，不要改成 `dependencies`。
+
+## 十二、License
 
 MIT，完整条款见 [LICENSE](LICENSE)，标准文本来源为 [Open Source Initiative](https://opensource.org/license/mit)。本仓库不附加特定用途、商业使用或再发布限制；保留 MIT 规定的版权与许可声明义务。宿主及其依赖使用各自的许可证。
 

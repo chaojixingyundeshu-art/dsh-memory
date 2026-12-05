@@ -1,0 +1,7 @@
+# DSH bundle 层。package.json 的 dsh.bundle.patch 指向本文件。
+# `dsh plugin add` 会自动挂上这一层，不要再把本文件追加进 profile 的 cordis.patch.yml。
+#
+# name 必须和 package.json 的 name 一致，Node 才能从 profile 依赖里解析到本包。
+- insert:
+    - id: dsh-memory
+      name: dsh-memory
