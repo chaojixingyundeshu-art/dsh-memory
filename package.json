@@ -1,6 +1,6 @@
 {
   "name": "dsh-memory",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "给 AI 自己的长期记忆：SQLite 记忆 + 轨迹 + 自动浮现。DeepSeek Harness (DSH / cordis) 插件",
   "type": "module",
   "main": "index.js",
@@ -16,7 +16,8 @@
     "cordis.patch.example.yml",
     "dsh-memory.config.example.json",
     "KNOWN_ISSUES.md",
-    "PRIVACY.md"
+    "PRIVACY.md",
+    "lib"
   ],
   "license": "MIT",
   "keywords": [
@@ -42,7 +43,8 @@
   "scripts": {
     "init": "node init.mjs",
     "init:demo": "node init.mjs --demo",
-    "status": "node -e \"import('./index.js').then(()=>console.log('index.js 可加载'))\""
+    "status": "node -e \"import('./index.js').then(()=>console.log('index.js 可加载'))\"",
+    "test": "node tests/run-tests.mjs"
   },
   "peerDependencies": {
     "@deepseek-ai/dsh-tools": "*"

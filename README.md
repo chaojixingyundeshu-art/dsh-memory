@@ -10,13 +10,20 @@
 
 ## 一、它做什么
 
-三个工具 + 一个心跳：
+五个工具 + 一个心跳：
 
 | 工具 | 作用 |
 | --- | --- |
 | `memory_recall` | 按关键词召回自己的记忆（加权排序，不是向量检索） |
 | `memory_store` | 写一条记忆，或更新一个单值状态槽位 |
+| `memory_update` | 更新一条记忆：旧条标失效，写新条（id 会变） |
+| `memory_preferences` | 查看 / 增删人写的偏好清单 `PREFERENCES.md` |
 | `memory_status` | 看库的概况：各分类条数、当前状态、轨迹统计 |
+
+除此之外还有一份**人可以直接改的** `PREFERENCES.md`（默认和库同目录，`$HOME/memory/PREFERENCES.md`）：
+每行 `- ` 开头一条，每步之前优先注入，改完保存下一轮生效，不用重启。它和 `memories` 表是两回事——
+库是 AI 自己记的，这份便签是人写给 AI 的偏好。`autoPreference` 默认开着时，最近一句用户话命中
+明确句式（「我喜欢…」「以后别…」「记住…」）会另写一条带原文引用的 `preference` 记忆；宁可漏，不乱记。
 
 事件钩子（宿主兼容时触发，不是定时任务）：
 
@@ -128,11 +135,22 @@ node node_modules/dsh-memory/init.mjs --demo
 
 - 「用 memory_store 记住：用户偏好把长内容写进文件而不是聊天窗口。分类 preference。」
 - 「用 memory_recall 查一下文件和 token。」
+- 「用 memory_update 把那条 preference 改成……」
+- 「用 memory_preferences 加一条偏好：回复要简短。」
 - 「用 memory_status 看记忆库概况。」
 
 `autoSurface` 开着时，不需要模型主动调用：每一步之前会按最近一句用户消息召回，并插入一条带来源标记的记忆。用包含示例关键词的用户消息验证自动浮现。`$HOME/memory/plugin-loaded.log` 每次 `apply()` 追加一行，只说明加载入口被调用，不证明建库、工具或自动注入成功。
 
 > 宿主已经提供上述依赖时，不需要为本插件单独 `npm install`。公开包没有绑定已验收的宿主版本，请在自己的测试环境里确认兼容性。`npm run status` 只是导入模块，不是只读数据库审计，也不验证自动召回。
+
+### 测试
+
+```bash
+node tests/run-tests.mjs
+```
+
+在临时目录里的合成库上跑，不需要密钥，也不会碰 `$HOME/memory/` 下的真实数据。覆盖：配置默认值、
+偏好清单读写、五个工具、`memory_update` 的作废旧条、pre-step 自动浮现、`PREFERENCES.md` 注入、自动偏好。
 
 ### 卸载
 

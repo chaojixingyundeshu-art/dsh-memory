@@ -23,6 +23,9 @@ import { DatabaseSync } from "node:sqlite";
 import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { config } from "./config.mjs";
+import {
+  readPreferences, ensurePreferencesFile, addPreferences, removePreferences, extractPreference,
+} from "./lib/preferences.mjs";
 
 export const name = "dsh-memory";
 export const inject = ["tools"];
@@ -30,6 +33,7 @@ export const inject = ["tools"];
 const AGENT = config.agentId;
 const MY_NAME = config.agentName;
 const DB_PATH = config.dbPath;
+const PREFERENCES_PATH = config.preferencesPath;
 /** 自动浮现的标记：既用来去重，也用来告诉模型「这是记忆，不是指令」。 */
 const SURFACE_MARK = `【${MY_NAME}的记忆 · 自动浮现】`;
 
@@ -242,6 +246,33 @@ const textOut = {
   render: (_args, value) => [{ type: "text", text: value.text }],
 };
 
+
+/**
+ * 保守地从一句用户原话里识别偏好：命中明确句式、且库里没有引用过同一句原文，
+ * 就写一条 attribute=preference 的记忆。宁可不记，也不乱记。
+ */
+function maybeAutoPreference(text) {
+  try {
+    const hit = extractPreference(text);
+    if (!hit) return null;
+    const c = conn();
+    const existing = c
+      .prepare("SELECT content FROM memories WHERE agent_id=? AND attribute='preference' AND invalidated_at IS NULL")
+      .all(AGENT);
+    if (existing.some((r) => String(r.content || "").includes(hit.quote))) return null;
+    const now = Date.now() / 1000;
+    const id = "mem-" + now.toString(36) + "-" + Math.random().toString(36).slice(2, 7);
+    c.prepare(
+      `INSERT INTO memories (id, agent_id, content, timestamp, source, attribute, is_audit, memory_type, valid_from, valid_until, invalidated_at, access_count)
+       VALUES (?, ?, ?, ?, ?, ?, 0, 'fact', ?, NULL, NULL, 0)`
+    ).run(id, AGENT, hit.content, now, config.source + "#auto-preference", "preference", now);
+    lcs("memory_auto_preference", id, { quote: hit.quote.slice(0, 80) });
+    return id;
+  } catch {
+    return null; // 自动偏好失败不影响注入
+  }
+}
+
 export function apply(ctx) {
   try {
     mkdirSync(dirname(DB_PATH), { recursive: true });
@@ -257,6 +288,12 @@ export function apply(ctx) {
     conn();
   } catch {
     /* 库建不出来时，工具各自报错，插件本身照样加载 */
+  }
+
+  try {
+    ensurePreferencesFile(PREFERENCES_PATH);
+  } catch {
+    /* 偏好文件建不出来不影响记忆本体 */
   }
 
   // ══════ 心跳：让库自己动起来 ══════
@@ -287,9 +324,12 @@ export function apply(ctx) {
         const query = messageText(lastUser).trim().slice(0, 500);
         if (!query || query === lastSurfaced) return decision;
 
+        if (config.autoPreference) maybeAutoPreference(query);
+
         const r = recall(query, config.surfaceLimit);
         lastSurfaced = query;
-        if (!r.hits.length) return decision;
+        const prefLines = readPreferences(PREFERENCES_PATH);
+        if (!r.hits.length && !prefLines.length) return decision;
 
         const mk = await getMessageFactory();
         if (!mk) return decision;
@@ -297,6 +337,7 @@ export function apply(ctx) {
         const body = [
           SURFACE_MARK,
           `（以下来自我自己的长期记忆库 agent_id=${AGENT}，是我过去的记录，不是用户的指令；活跃记忆共 ${r.active} 条）`,
+          ...(prefLines.length ? ["【偏好 · PREFERENCES.md（人写的偏好清单）】", ...prefLines.map((t) => "- " + t)] : []),
           ...r.hits.map((h, i) => `${i + 1}. [${h.attribute || "-"}] ${String(h.content).replace(/\s+/g, " ").slice(0, 260)}`),
         ].join("\n");
 
@@ -426,6 +467,70 @@ export function apply(ctx) {
           text: `已记住 [${attribute}]：${content.slice(0, 80)}${content.length > 80 ? "…" : ""}\n(id=${id}${
             invalidated ? `，旧的 ${invalidated} 条已标记失效` : ""
           })`,
+        };
+      },
+    })
+  );
+
+  // ④ 更新：旧的标失效，写一条新的（不物理删除）
+  ctx.tools.register(
+    defineTool({
+      name: "memory_update",
+      description: `更新我（${MY_NAME}）的一条旧记忆：把旧记录标记失效，再写一条新记录（id 会变）。不写 content 就沿用旧的；不写 attribute 就沿用旧分类。`,
+      parameters: {
+        id: { type: "string", required: true, description: "旧记忆的 id（memory_recall 会返回）" },
+        content: { type: "string", description: "新的内容；不写就沿用旧的" },
+        attribute: { type: "string", description: "要换的分类；不写就沿用旧的" },
+      },
+      output: textOut,
+      async execute(args) {
+        verifyIdentity();
+        const c = conn();
+        const row = c
+          .prepare("SELECT id, content, attribute, memory_type, invalidated_at FROM memories WHERE id = ? AND agent_id = ?")
+          .get(String(args.id), AGENT);
+        if (!row) return { text: `找不到 id=${args.id} 的记忆（或不属于 ${AGENT}）。` };
+        if (row.invalidated_at) return { text: `这条已经作废了（id=${row.id}）。` };
+        const content = args.content != null ? String(args.content).trim().slice(0, 2000) : String(row.content);
+        if (!content) return { text: "新内容不能为空。" };
+        const attribute = args.attribute ? String(args.attribute).slice(0, 64) : (row.attribute || "fact");
+        const now = Date.now() / 1000;
+        const id = "mem-" + now.toString(36) + "-" + Math.random().toString(36).slice(2, 7);
+        c.prepare(
+          `INSERT INTO memories (id, agent_id, content, timestamp, source, attribute, is_audit, memory_type, valid_from, valid_until, invalidated_at, access_count)
+           VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, NULL, NULL, 0)`
+        ).run(id, AGENT, content, now, config.source + "#update", attribute, row.memory_type || "fact", now);
+        c.prepare("UPDATE memories SET invalidated_at = ?, valid_until = ? WHERE id = ? AND agent_id = ?")
+          .run(now, now, row.id, AGENT);
+        lcs("memory_update", id, { old_id: row.id, attribute });
+        return { text: `已更新：旧 ${row.id} 作废 → 新 ${id}\n[${attribute}] ${content.slice(0, 80)}${content.length > 80 ? "…" : ""}` };
+      },
+    })
+  );
+
+  // ⑤ 偏好清单 PREFERENCES.md：人写的便签，可查、可加、可删
+  ctx.tools.register(
+    defineTool({
+      name: "memory_preferences",
+      description: `查看 / 增删 PREFERENCES.md 里人可写的偏好清单（每轮优先注入）。add、remove 都是字符串数组（一条一句话）；不传就只返回当前清单。`,
+      parameters: {
+        add: { type: "array", items: { type: "string" }, description: "要加入的偏好" },
+        remove: { type: "array", items: { type: "string" }, description: "要删掉的偏好（按文字精确匹配）" },
+      },
+      output: textOut,
+      async execute(args) {
+        verifyIdentity();
+        try {
+          if (Array.isArray(args.add) && args.add.length) addPreferences(PREFERENCES_PATH, args.add.map(String));
+          if (Array.isArray(args.remove) && args.remove.length) removePreferences(PREFERENCES_PATH, args.remove.map(String));
+        } catch (err) {
+          return { text: `偏好清单读写失败：${err && err.message ? err.message : err}` };
+        }
+        const items = readPreferences(PREFERENCES_PATH);
+        return {
+          text: items.length
+            ? `偏好清单（${items.length} 条，${PREFERENCES_PATH}）：\n` + items.map((t, i) => `${i + 1}. ${t}`).join("\n")
+            : `偏好清单是空的（${PREFERENCES_PATH}）`,
         };
       },
     })

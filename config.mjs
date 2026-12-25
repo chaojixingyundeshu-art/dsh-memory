@@ -17,7 +17,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 
 /** ① 这个记忆库属于谁。所有读写都只认这个 id；库里的 identity 对不上就拒绝执行。 */
 const AGENT_ID = "my-agent";
@@ -61,6 +61,12 @@ const defaults = {
 
   /** 追加停用词（2/3-gram 切分时，含这些字的词会被丢掉）。 */
   extraStopwords: [],
+
+  /** ⑥ 偏好清单 PREFERENCES.md 的路径。空 = 与 dbPath 同目录。人写的便签，不是 memories 表。 */
+  preferencesPath: "",
+
+  /** ⑦ 从用户原话里保守识别偏好（喜欢…/以后别…/记住…）并写一条 preference。 */
+  autoPreference: true,
 };
 
 function defaultDbPath(agentId) {
@@ -166,13 +172,16 @@ function buildConfig() {
   );
   const autoFromEnv = envBool("DSH_MEMORY_AUTO_SURFACE");
 
+  const dbPath = expandPath(dbFromEnv ?? dbFromFile ?? defaultDbPath(agentId));
+  const prefFromFile = pick(file, "preferencesPath", requireString);
+
   return {
     /** ① 这个记忆库属于谁。所有读写都只认这个 id；库里的 identity 对不上就拒绝执行。 */
     agentId,
     /** ② 显示名。只影响提示文字，比如「【XX的记忆 · 自动浮现】」。 */
     agentName,
     /** ③ 库文件位置。默认 $HOME/memory/<agentId>.db */
-    dbPath: expandPath(dbFromEnv ?? dbFromFile ?? defaultDbPath(agentId)),
+    dbPath,
     /** ④ 写入 memories 时记的 source 字段。 */
     source,
     /** ⑤ 每步之前自动召回并注入到对话里。 */
@@ -185,6 +194,8 @@ function buildConfig() {
     singleValueSlots: pick(file, "singleValueSlots", requireStringArray),
     writePolicy: pick(file, "writePolicy", requireString),
     extraStopwords: pick(file, "extraStopwords", requireStringArray),
+    preferencesPath: prefFromFile ? expandPath(prefFromFile) : join(dirname(dbPath), "PREFERENCES.md"),
+    autoPreference: pick(file, "autoPreference", requireBool),
   };
 }
 
