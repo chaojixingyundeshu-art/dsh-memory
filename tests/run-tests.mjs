@@ -75,6 +75,12 @@ try {
     assert.ok(prefs.extractPreference("我喜欢喝美式咖啡").content.includes("美式咖啡"));
     assert.equal(prefs.extractPreference("今天天气不错"), null);
     assert.deepEqual(prefs.parsePreferences("# 标题\n- a\n\n* b\n<!-- c -->"), ["a", "b"]);
+    const secret = prefs.extractPreference("我的手机号是13800138000，我喜欢这种号码");
+    assert.ok(secret);
+    assert.ok(!secret.content.includes("13800138000"), secret.content);
+    assert.ok(secret.content.includes("[手机号]"));
+    assert.ok(!prefs.redact("联系我 13800138000 或 a@b.com").includes("13800138000"));
+    assert.ok(prefs.redact("token=abcdef123456").includes("已脱敏"));
   });
 
   // ── apply + 工具 ──
